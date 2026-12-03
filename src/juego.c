@@ -6,12 +6,14 @@
 #include "algoritmos.h"
 #include "catalogo.h"
 #include "guardado.h"
+#include "consola.h"
 
 #define ARCHIVO_LUGARES "data/lugares.txt"
 #define ARCHIVO_PARTIDA "partida.txt"
 #define CERCANOS 15
 #define PROB_EXTRA 10          // % de probabilidad por turno de que llegue alguien
 #define TURNOS_EXTRA 5         // cuántos turnos se queda la persona extra
+#define ANCHO 64               // ancho de títulos y líneas
 
 static struct Partida partida; // ~300 KB: global, nunca en la pila
 static int hay_partida = 0;
@@ -33,7 +35,7 @@ static int leer_entero(const char *mensaje, int min, int max) {
         }
         if (sscanf(linea, "%d", &valor) == 1 && valor >= min && valor <= max)
             return valor;
-        printf("  Opción inválida (entre %d y %d).\n", min, max);
+        printf(ROJO "  Opción inválida (entre %d y %d).\n" NORMAL, min, max);
     }
 }
 
@@ -47,15 +49,9 @@ static int leer_si_no(const char *mensaje) {
     return linea[0] == 's' || linea[0] == 'S';
 }
 
-// Imprime texto y rellena con espacios hasta "ancho" letras.
-// Cuenta letras, no bytes: en UTF-8 la "í" ocupa 2 bytes.
-static void imprimir_columna(const char *texto, int ancho) {
-    int letras = 0;
-    const unsigned char *c;
-    for (c = (const unsigned char *)texto; *c; c++)
-        if ((*c & 0xC0) != 0x80) letras++;   // no es byte de continuación
-    printf("%s", texto);
-    while (letras++ < ancho) printf(" ");
+// "Crítico", "Malo"... con su color
+static void imprimir_estado(int bienestar) {
+    printf("%s%s" NORMAL, consola_color_nivel(bienestar), lugar_estado(bienestar));
 }
 
 static const char *nombre_lugar(int i) {
@@ -66,44 +62,73 @@ static const char *nombre_lugar(int i) {
  * MOSTRAR INFORMACIÓN
  * ===================================================== */
 
+// Resumen corto de la banda: una barra por persona
+static void mostrar_resumen_banda(void) {
+    int i;
+    const struct Persona *p;
+    for (i = 0; i < MAX_BANDA; i++) {
+        p = &partida.banda.personas[i];
+        if (!p->activa) continue;
+        printf("  ");
+        consola_columna(p->nombre, 10);
+        printf("física ");
+        consola_barra(p->salud_fisica, 100, 10);
+        printf("   mental ");
+        consola_barra(p->salud_mental, 100, 10);
+        printf("\n");
+    }
+}
+
 static void mostrar_lugar_actual(void) {
     const struct Lugar *l = &partida.mundo.lugares[partida.banda.ubicacion];
     int i, id;
+    char titulo[64];
 
-    printf("\n========== Turno %d ==========\n", partida.turno);
-    printf("Salud del mundo: %d/100\n", partida_salud_mundo(&partida));
-    printf("Lugar actual: %s  (bienestar %d, %s)\n", l->nombre, l->bienestar,
-           lugar_estado(l->bienestar));
-
-    printf("  Proyectos dañinos:");
-    if (l->proyectos.cantidad == 0) printf(" ninguno");
-    for (i = 0; lista_obtener(&l->proyectos, i, &id); i++)
-        printf(" [%s]", PROYECTOS[id].nombre);
-
-    printf("\n  Actores:");
-    if (l->actores.cantidad == 0) printf(" ninguno");
-    for (i = 0; lista_obtener(&l->actores, i, &id); i++)
-        printf(" [%s]", ACTORES[id].nombre);
     printf("\n");
+    sprintf(titulo, "TURNO %d", partida.turno);
+    consola_titulo(titulo, ANCHO);
+
+    printf("Salud del mundo  ");
+    consola_barra(partida_salud_mundo(&partida), 100, 20);
+    printf("\n\n" NEGRITA "%s" NORMAL "\n", l->nombre);
+    printf("  Bienestar      ");
+    consola_barra(l->bienestar, 100, 20);
+    printf("  ");
+    imprimir_estado(l->bienestar);
+
+    printf("\n  Proyectos      ");
+    if (l->proyectos.cantidad == 0) printf(GRIS "ninguno" NORMAL);
+    for (i = 0; lista_obtener(&l->proyectos, i, &id); i++)
+        printf(MAGENTA "[%s] " NORMAL, PROYECTOS[id].nombre);
+
+    printf("\n  Actores        ");
+    if (l->actores.cantidad == 0) printf(GRIS "ninguno" NORMAL);
+    for (i = 0; lista_obtener(&l->actores, i, &id); i++)
+        printf(ROJO "[%s] " NORMAL, ACTORES[id].nombre);
+    printf("\n\n");
+
+    mostrar_resumen_banda();
 }
 
 static void mostrar_banda(void) {
     int i, j, t;
     const struct Persona *p;
 
-    printf("\nBanda (%d personas):\n", banda_activos(&partida.banda));
+    printf("\n");
+    consola_titulo("LA BANDA", ANCHO);
     for (i = 0; i < MAX_BANDA; i++) {
         p = &partida.banda.personas[i];
         if (!p->activa) continue;
-        printf("  ");
-        imprimir_columna(p->nombre, 10);
-        imprimir_columna(PROFESIONES[p->profesion].nombre, 26);
-        printf("física %3d  mental %3d", p->salud_fisica, p->salud_mental);
+        printf(NEGRITA "  %s" NORMAL " - %s", p->nombre, PROFESIONES[p->profesion].nombre);
         if (i == MAX_BANDA - 1)
-            printf("  (se va en %d turnos)", partida.banda.turnos_extra);
-        printf("\n      Tareas:");
+            printf(AMARILLO "  (se va en %d turnos)" NORMAL, partida.banda.turnos_extra);
+        printf("\n    física ");
+        consola_barra(p->salud_fisica, 100, 20);
+        printf("\n    mental ");
+        consola_barra(p->salud_mental, 100, 20);
+        printf("\n    Tareas:");
         for (j = 0; lista_obtener(&p->tareas, j, &t); j++)
-            printf(" [%s]", TAREAS[t].nombre);
+            printf(CIAN " [%s]" NORMAL, TAREAS[t].nombre);
         printf("\n");
     }
 }
@@ -112,20 +137,21 @@ static void mostrar_misiones(const int dist[]) {
     int i;
     const struct Mision *m;
 
-    printf("\nMisiones:\n");
+    printf("\n");
+    consola_titulo("MISIONES", ANCHO);
     for (i = 0; i < partida.num_misiones; i++) {
         m = &partida.misiones[i];
         printf("  %d. ", i + 1);
-        imprimir_columna(TAREAS[m->tarea].nombre, 30);
+        consola_columna(TAREAS[m->tarea].nombre, 30);
         printf("en ");
-        imprimir_columna(nombre_lugar(m->lugar), 26);
+        consola_columna(nombre_lugar(m->lugar), 26);
         if (m->completada)
-            printf("COMPLETADA\n");
+            printf(VERDE "✔ COMPLETADA" NORMAL "\n");
         else
             printf("costo %3d  %s\n", dist[m->lugar],
                    banda_puede_hacer(&partida.banda, m->tarea)
-                       ? "la banda puede hacerla"
-                       : "nadie en la banda sabe hacerla");
+                       ? VERDE "✔ la banda puede hacerla" NORMAL
+                       : ROJO "✘ nadie en la banda sabe hacerla" NORMAL);
     }
 }
 
@@ -139,17 +165,17 @@ static void llegar_a_lugar(int destino) {
     int i, id, veces;
 
     partida.banda.ubicacion = destino;
-    printf("\nLlegaron a %s.\n", l->nombre);
+    printf("\nLlegaron a " NEGRITA "%s" NORMAL ".\n", l->nombre);
 
     veces = (l->bienestar < 25) ? 2 : 1;   // en lugares críticos atacan más
     for (i = 0; lista_obtener(&l->actores, i, &id); i++) {
-        printf("  ¡%s ataca a la banda!%s\n", ACTORES[id].nombre,
+        printf(ROJO "  ⚠ ¡%s ataca a la banda!%s" NORMAL "\n", ACTORES[id].nombre,
                veces == 2 ? " (con fuerza: el lugar está en crisis)" : "");
         banda_recibir_ataque(&partida.banda, id);
         if (veces == 2) banda_recibir_ataque(&partida.banda, id);
     }
     if (l->bienestar >= 75) {
-        printf("  La comunidad los recibe bien: +5 de salud.\n");
+        printf(VERDE "  ♥ La comunidad los recibe bien: +5 de salud." NORMAL "\n");
         banda_recuperar(&partida.banda, 5, 5);
     }
 }
@@ -165,7 +191,7 @@ static void viajar(const int anterior[], int destino) {
     }
     printf("\nCamino: ");
     for (i = 0; i < largo; i++)
-        printf("%s%s", nombre_lugar(camino[i]), i < largo - 1 ? " -> " : "\n");
+        printf("%s%s", nombre_lugar(camino[i]), i < largo - 1 ? CIAN " → " NORMAL : "\n");
 
     for (i = 0; i + 1 < largo; i++) {
         costo = partida.mundo.costos[camino[i]][camino[i + 1]];
@@ -179,12 +205,15 @@ static int accion_moverse(const int dist[], const int anterior[]) {
 
     cuantos = lugares_mas_cercanos(&partida.mundo, dist,
                                    partida.banda.ubicacion, cercanos, CERCANOS);
-    printf("\nLugares más cercanos:\n");
+    printf("\n");
+    consola_titulo("LUGARES MÁS CERCANOS", ANCHO);
     for (i = 0; i < cuantos; i++) {
         const struct Lugar *l = &partida.mundo.lugares[cercanos[i]];
         printf("  %2d. ", i + 1);
-        imprimir_columna(l->nombre, 26);
-        printf("costo %3d   %s\n", dist[cercanos[i]], lugar_estado(l->bienestar));
+        consola_columna(l->nombre, 26);
+        printf("costo %3d   ", dist[cercanos[i]]);
+        imprimir_estado(l->bienestar);
+        printf("\n");
     }
     opcion = leer_entero("¿A dónde van? (0 = cancelar): ", 0, cuantos);
     if (opcion == 0) return 0;
@@ -218,16 +247,16 @@ static void aplicar_tarea(int tarea) {
     struct Lugar *l = &partida.mundo.lugares[partida.banda.ubicacion];
     int efecto = 0, mision;
 
-    printf("\nLa banda hace: %s\n", t->nombre);
+    printf("\nLa banda hace: " CIAN "%s" NORMAL "\n", t->nombre);
 
     if (t->resuelve_proyecto != NINGUNO &&
         lista_eliminar(&l->proyectos, t->resuelve_proyecto)) {
-        printf("  ¡Se detuvo el proyecto \"%s\"!\n", PROYECTOS[t->resuelve_proyecto].nombre);
+        printf(VERDE "  ✔ ¡Se detuvo el proyecto \"%s\"!" NORMAL "\n", PROYECTOS[t->resuelve_proyecto].nombre);
         efecto = 1;
     }
     if (t->expulsa_actor != NINGUNO &&
         lista_eliminar(&l->actores, t->expulsa_actor)) {
-        printf("  ¡%s se fue del lugar!\n", ACTORES[t->expulsa_actor].nombre);
+        printf(VERDE "  ✔ ¡%s se fue del lugar!" NORMAL "\n", ACTORES[t->expulsa_actor].nombre);
         efecto = 1;
     }
 
@@ -244,12 +273,15 @@ static void aplicar_tarea(int tarea) {
     } else
         l->bienestar += t->bienestar;
     if (l->bienestar > 100) l->bienestar = 100;
-    printf("  Bienestar de %s: %d (%s)\n", l->nombre, l->bienestar,
-           lugar_estado(l->bienestar));
+    printf("  Bienestar de %s: ", l->nombre);
+    consola_barra(l->bienestar, 100, 20);
+    printf("  ");
+    imprimir_estado(l->bienestar);
+    printf("\n");
 
     mision = misiones_completar(&partida, tarea, partida.banda.ubicacion);
     if (mision != -1) {
-        printf("  *** ¡MISIÓN COMPLETADA! La banda se siente orgullosa: +10 de salud ***\n");
+        printf(VERDE NEGRITA "  ★ ¡MISIÓN COMPLETADA! La banda se siente orgullosa: +10 de salud ★" NORMAL "\n");
         banda_recuperar(&partida.banda, 10, 10);
     }
 }
@@ -259,7 +291,8 @@ static int accion_tarea(void) {
     int i, j, t, total = 0, opcion;
     const struct Persona *p;
 
-    printf("\nTareas disponibles:\n");
+    printf("\n");
+    consola_titulo("TAREAS DISPONIBLES", ANCHO);
     for (i = 0; i < MAX_BANDA; i++) {
         p = &partida.banda.personas[i];
         if (!p->activa) continue;
@@ -267,7 +300,7 @@ static int accion_tarea(void) {
             tarea[total] = t;
             total++;
             printf("  %2d. ", total);
-            imprimir_columna(TAREAS[t].nombre, 30);
+            consola_columna(TAREAS[t].nombre, 30);
             printf("(%s)\n", p->nombre);
         }
     }
@@ -288,7 +321,7 @@ static void tal_vez_llega_extra(void) {
     if (rand() % 100 >= PROB_EXTRA) return;
 
     banda_generar_extra(&partida.banda, &nueva);
-    printf("\nSe acerca %s (%s) y quiere unirse por %d turnos.\n",
+    printf(AMARILLO "\nSe acerca %s (%s) y quiere unirse por %d turnos.\n" NORMAL,
            nueva.nombre, PROFESIONES[nueva.profesion].nombre, TURNOS_EXTRA);
     if (leer_si_no("¿La aceptan? (s/n): ")) {
         banda_agregar_extra(&partida.banda, &nueva, TURNOS_EXTRA);
@@ -307,7 +340,7 @@ static void fin_de_turno(void) {
 
     se_fueron = banda_pasar_turno(&partida.banda);
     if (se_fueron > 0)
-        printf("\n%d persona(s) dejaron la banda.\n", se_fueron);
+        printf(ROJO "\n%d persona(s) dejaron la banda.\n" NORMAL, se_fueron);
 
     partida.turno++;
     tal_vez_llega_extra();
@@ -325,8 +358,11 @@ static void jugar(void) {
         dijkstra(&partida.mundo, partida.banda.ubicacion, dist, anterior);
         mostrar_lugar_actual();
 
-        printf("\n1. Moverse   2. Hacer una tarea   3. Misiones\n");
-        printf("4. Ver banda 5. Guardar           6. Volver al menú\n");
+        printf("\n");
+        consola_linea(ANCHO);
+        printf(" 1. Moverse     2. Hacer una tarea   3. Misiones\n");
+        printf(" 4. Ver banda   5. Guardar           6. Volver al menú\n");
+        consola_linea(ANCHO);
         opcion = leer_entero("> ", 1, 6);
         if (fin_entrada) return;
 
@@ -346,7 +382,7 @@ static void jugar(void) {
         }
         if (uso_turno) fin_de_turno();
     }
-    printf("\nLa banda se disolvió después de %d turnos. Fin de la partida.\n",
+    printf(ROJO NEGRITA "\nLa banda se disolvió después de %d turnos. Fin de la partida.\n" NORMAL,
            partida.turno);
 }
 
@@ -379,7 +415,8 @@ static int nueva_partida(void) {
            grafo_contar_portales(&partida.mundo));
     printf("Componentes antes de reparar: %d. Portales agregados: %d. %s\n",
            grupos, agregados,
-           es_fuertemente_conexo(&partida.mundo) ? "Mundo conectado." : "ERROR");
+           es_fuertemente_conexo(&partida.mundo)
+               ? VERDE "✔ Mundo conectado." NORMAL : ROJO "ERROR" NORMAL);
 
     for (i = 0; i < n; i++)
         lugar_poblar(&partida.mundo.lugares[i]);
@@ -396,14 +433,12 @@ static int nueva_partida(void) {
 void juego_ejecutar(void) {
     int opcion;
 
-    printf("=========================================\n");
-    printf("   UN CALABOZO - versión apoyo mutuo\n");
-    printf("=========================================\n");
+    consola_titulo("UN CALABOZO - versión apoyo mutuo", ANCHO);
 
     while (1) {
-        printf("\n1. Nueva partida\n2. Cargar partida\n");
-        if (hay_partida) printf("3. Continuar partida\n");
-        printf("0. Salir\n");
+        printf("\n 1. Nueva partida\n 2. Cargar partida\n");
+        if (hay_partida) printf(" 3. Continuar partida\n");
+        printf(" 0. Salir\n");
         opcion = leer_entero("> ", 0, hay_partida ? 3 : 2);
 
         if (opcion == 0 || fin_entrada) break;

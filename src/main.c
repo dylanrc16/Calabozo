@@ -1,16 +1,10 @@
 #include <stdlib.h>   // srand
 #include <time.h>     // time
 #include "juego.h"
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "consola.h"
 
 int main(void) {
-#ifdef _WIN32
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-#endif
+    consola_activar();   // colores y UTF-8 en Windows
     srand(time(NULL));
     juego_ejecutar();
     return 0;
