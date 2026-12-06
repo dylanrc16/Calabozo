@@ -21,6 +21,7 @@
 
 void consola_activar(void);
 const char *consola_color_nivel(int valor);   // rojo, amarillo o verde
+const char *consola_color_estado(int bienestar); // color de Crítico/Malo/Estable/Bueno
 void consola_barra(int valor, int maximo, int ancho);
 void consola_titulo(const char *texto, int ancho);
 void consola_linea(int ancho);

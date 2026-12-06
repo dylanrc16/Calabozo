@@ -29,6 +29,14 @@ const char *consola_color_nivel(int valor) {
     return ROJO;
 }
 
+// Un color por estado del lugar (mismos rangos que lugar_estado)
+const char *consola_color_estado(int bienestar) {
+    if (bienestar < 25) return ROJO;       // Crítico
+    if (bienestar < 50) return AMARILLO;   // Malo
+    if (bienestar < 75) return CIAN;       // Estable
+    return VERDE;                          // Bueno
+}
+
 // Ej: consola_barra(70, 100, 10) -> ███████░░░  70
 void consola_barra(int valor, int maximo, int ancho) {
     int llenos = (maximo > 0) ? valor * ancho / maximo : 0;

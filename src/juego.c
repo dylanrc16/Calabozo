@@ -7,6 +7,7 @@
 #include "catalogo.h"
 #include "guardado.h"
 #include "consola.h"
+#include "mapa.h"
 
 #define ARCHIVO_LUGARES "data/lugares.txt"
 #define ARCHIVO_PARTIDA "partida.txt"
@@ -51,7 +52,7 @@ static int leer_si_no(const char *mensaje) {
 
 // "Crítico", "Malo"... con su color
 static void imprimir_estado(int bienestar) {
-    printf("%s%s" NORMAL, consola_color_nivel(bienestar), lugar_estado(bienestar));
+    printf("%s%s" NORMAL, consola_color_estado(bienestar), lugar_estado(bienestar));
 }
 
 static const char *nombre_lugar(int i) {
@@ -201,20 +202,14 @@ static void viajar(const int anterior[], int destino) {
 }
 
 static int accion_moverse(const int dist[], const int anterior[]) {
-    int cercanos[CERCANOS], cuantos, i, opcion;
+    int cercanos[CERCANOS], cuantos, opcion;
 
     cuantos = lugares_mas_cercanos(&partida.mundo, dist,
                                    partida.banda.ubicacion, cercanos, CERCANOS);
     printf("\n");
-    consola_titulo("LUGARES MÁS CERCANOS", ANCHO);
-    for (i = 0; i < cuantos; i++) {
-        const struct Lugar *l = &partida.mundo.lugares[cercanos[i]];
-        printf("  %2d. ", i + 1);
-        consola_columna(l->nombre, 26);
-        printf("costo %3d   ", dist[cercanos[i]]);
-        imprimir_estado(l->bienestar);
-        printf("\n");
-    }
+    consola_titulo("MAPA: LUGARES MÁS CERCANOS", ANCHO);
+    mapa_mostrar(&partida.mundo, partida.banda.ubicacion, dist, anterior,
+                 cercanos, cuantos);
     opcion = leer_entero("¿A dónde van? (0 = cancelar): ", 0, cuantos);
     if (opcion == 0) return 0;
     viajar(anterior, cercanos[opcion - 1]);
