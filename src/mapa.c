@@ -68,7 +68,8 @@ static void etiqueta(int x, int y, int numero, int bienestar) {
 }
 
 void mapa_mostrar(const struct Grafo *g, int origen, const int dist[],
-                  const int anterior[], const int cercanos[], int cuantos) {
+                  const int anterior[], const int cercanos[], int cuantos,
+                  int recomendado) {
     int x, y, i, j, padre, px, py;
 
     if (cuantos > MAX_VISIBLES) cuantos = MAX_VISIBLES;
@@ -86,6 +87,8 @@ void mapa_mostrar(const struct Grafo *g, int origen, const int dist[],
     ocupar(CENTRO_X + 1, CENTRO_Y, ")", AZUL);
     for (i = 0; i < cuantos; i++)
         etiqueta(POS_X[i], POS_Y[i], i + 1, g->lugares[cercanos[i]].bienestar);
+    if (recomendado >= 0 && recomendado < cuantos)
+        ocupar(POS_X[recomendado] + 2, POS_Y[recomendado], "!", MAGENTA NEGRITA);
 
     // 3. Líneas: cada lugar se une con el lugar desde donde Dijkstra
     //    llega a él (anterior[]). Así se ve el árbol de caminos más cortos.
@@ -116,8 +119,9 @@ void mapa_mostrar(const struct Grafo *g, int origen, const int dist[],
         const struct Lugar *l = &g->lugares[cercanos[i]];
         printf("  %s[%2d]" NORMAL " ", consola_color_estado(l->bienestar), i + 1);
         consola_columna(l->nombre, 26);
-        printf("costo %3d   %s%s" NORMAL "\n", dist[cercanos[i]],
-               consola_color_estado(l->bienestar), lugar_estado(l->bienestar));
+        printf("costo %3d   %s%s" NORMAL "%s\n", dist[cercanos[i]],
+               consola_color_estado(l->bienestar), lugar_estado(l->bienestar),
+               i == recomendado ? MAGENTA NEGRITA "  ! recomendado" NORMAL : "");
     }
     printf("  " GRIS "··· caminos más baratos (Dijkstra)   "
            NORMAL "colores: " ROJO "crítico " AMARILLO "malo " CIAN "estable " VERDE "bueno" NORMAL "\n");

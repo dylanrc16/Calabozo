@@ -201,15 +201,77 @@ static void viajar(const int anterior[], int destino) {
     llegar_a_lugar(destino);
 }
 
+/* =====================================================
+ * RECOMENDACIÓN (parte 2 de la funcionalidad extra)
+ * Entre los lugares cercanos, recomienda el que está en
+ * peor estado y donde la banda SÍ puede hacer algo
+ * (detener un proyecto o expulsar un actor).
+ * Si empatan en bienestar, gana el más barato de llegar.
+ * ===================================================== */
+
+// ¿Qué puede resolver la banda en este lugar? Devuelve la tarea o NINGUNO.
+static int tarea_util_en(const struct Lugar *l) {
+    int t;
+    for (t = 0; t < NUM_TAREAS; t++) {
+        if (!banda_puede_hacer(&partida.banda, t)) continue;
+        if (TAREAS[t].resuelve_proyecto != NINGUNO &&
+            lista_contiene(&l->proyectos, TAREAS[t].resuelve_proyecto))
+            return t;
+        if (TAREAS[t].expulsa_actor != NINGUNO &&
+            lista_contiene(&l->actores, TAREAS[t].expulsa_actor))
+            return t;
+    }
+    return NINGUNO;
+}
+
+// Devuelve la posición en cercanos[] del lugar recomendado, o -1
+static int recomendar_lugar(const int dist[], const int cercanos[], int cuantos) {
+    int i, mejor = -1;
+    const struct Lugar *l, *m;
+
+    for (i = 0; i < cuantos; i++) {
+        l = &partida.mundo.lugares[cercanos[i]];
+        if (tarea_util_en(l) == NINGUNO) continue;
+        if (mejor == -1) { mejor = i; continue; }
+        m = &partida.mundo.lugares[cercanos[mejor]];
+        if (l->bienestar < m->bienestar ||
+            (l->bienestar == m->bienestar && dist[cercanos[i]] < dist[cercanos[mejor]]))
+            mejor = i;
+    }
+    return mejor;
+}
+
+static void explicar_recomendacion(const int dist[], const int cercanos[], int r) {
+    const struct Lugar *l;
+    const struct Tarea *t;
+
+    if (r == -1) {
+        printf(GRIS "  Ningún lugar cercano tiene algo que la banda sepa resolver.\n" NORMAL);
+        return;
+    }
+    l = &partida.mundo.lugares[cercanos[r]];
+    t = &TAREAS[tarea_util_en(l)];
+    printf(MAGENTA NEGRITA "  ! Recomendado: [%d] %s" NORMAL " (costo %d): ",
+           r + 1, l->nombre, dist[cercanos[r]]);
+    if (t->resuelve_proyecto != NINGUNO)
+        printf("con \"%s\" pueden detener %s.\n", t->nombre,
+               PROYECTOS[t->resuelve_proyecto].nombre);
+    else
+        printf("con \"%s\" pueden expulsar a %s.\n", t->nombre,
+               ACTORES[t->expulsa_actor].nombre);
+}
+
 static int accion_moverse(const int dist[], const int anterior[]) {
-    int cercanos[CERCANOS], cuantos, opcion;
+    int cercanos[CERCANOS], cuantos, opcion, recomendado;
 
     cuantos = lugares_mas_cercanos(&partida.mundo, dist,
                                    partida.banda.ubicacion, cercanos, CERCANOS);
     printf("\n");
     consola_titulo("MAPA: LUGARES MÁS CERCANOS", ANCHO);
+    recomendado = recomendar_lugar(dist, cercanos, cuantos);
     mapa_mostrar(&partida.mundo, partida.banda.ubicacion, dist, anterior,
-                 cercanos, cuantos);
+                 cercanos, cuantos, recomendado);
+    explicar_recomendacion(dist, cercanos, recomendado);
     opcion = leer_entero("¿A dónde van? (0 = cancelar): ", 0, cuantos);
     if (opcion == 0) return 0;
     viajar(anterior, cercanos[opcion - 1]);
